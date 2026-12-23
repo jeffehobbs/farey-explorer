@@ -2,11 +2,26 @@
  * app.js — UI wiring for the Farey Explorer.
  */
 
-import { fareySequence, fareyLength, fareyBisection, closestFarey, fmtFrac } from "./farey.js";
+import {
+  fareySequence,
+  fareyLength,
+  fareyBisection,
+  closestFarey,
+  fareyGraph,
+  fmtFrac,
+} from "./farey.js";
 import { PALETTES, getPalette } from "./palettes.js";
-import { renderFord, renderPlot, renderLine, renderBisection } from "./renderers.js";
+import {
+  renderFord,
+  renderPlot,
+  renderLine,
+  renderBisection,
+  renderGraph,
+} from "./renderers.js";
 
 const $ = (id) => document.getElementById(id);
+
+const GRAPH_H_MAX = 200; // vertex-height cap so edge enumeration stays fast
 
 const state = {
   mode: "ford",
@@ -17,12 +32,15 @@ const state = {
   view: { x0: -0.05, y0: -0.02, span: 1.1 / 900 }, // ford view
   plotView: null,
   lineView: { x0: 0, span: 1 },
+  graphView: { cx: 0, cy: 0, s: 300 }, // Poincaré-disk view: center + px/unit
+  graphCache: null,
   opts: {
     labels: true,
     plotColor: "value",
     residueMod: 7,
     curveNums: [],
     animate: false,
+    k: 1, // k-Farey graph index
   },
   stats: {},
   steps: [],
@@ -40,6 +58,12 @@ function resetView() {
     state.view = { x0: -0.06, y0: -0.03, span: 1.12 / W };
   } else if (state.mode === "line") {
     state.lineView = { x0: -0.02, span: 1.08 / Math.max(200, canvas.clientWidth - 60) };
+  } else if (state.mode === "graph") {
+    state.graphView = {
+      cx: 0,
+      cy: 0,
+      s: Math.min(canvas.clientWidth, canvas.clientHeight) * 0.46,
+    };
   }
 }
 
@@ -47,6 +71,19 @@ function computeBisection() {
   const t = parseFloat(state.targetText);
   state.target = isFinite(t) ? t : null;
   state.steps = state.target == null ? [] : fareyBisection(state.target, 14).steps;
+}
+
+function currentH() {
+  return Math.min(state.n, GRAPH_H_MAX);
+}
+
+function getGraph() {
+  const H = currentH();
+  const key = `${H}|${state.opts.k}`;
+  if (!state.graphCache || state.graphCache.key !== key) {
+    state.graphCache = { key, data: fareyGraph(H, state.opts.k) };
+  }
+  return state.graphCache.data;
 }
 
 /* ---------- render loop ---------- */
@@ -61,6 +98,7 @@ function render() {
     canvas.height = Math.round(H * dpr);
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.__dpr = dpr;
 
   const palette = getPalette(state.paletteName);
   state.stats = {};
@@ -78,7 +116,10 @@ function render() {
   if (state.mode === "ford") renderFord(ctx, W, H, common);
   else if (state.mode === "plot") renderPlot(ctx, W, H, common);
   else if (state.mode === "line") renderLine(ctx, W, H, common);
-  else if (state.mode === "bisection") renderBisection(ctx, W, H, { ...common, steps: state.steps });
+  else if (state.mode === "bisection")
+    renderBisection(ctx, W, H, { ...common, steps: state.steps });
+  else if (state.mode === "graph")
+    renderGraph(ctx, W, H, { ...common, graph: getGraph(), view: state.graphView });
   const ms = performance.now() - t0;
 
   // status bar
@@ -87,6 +128,16 @@ function render() {
   bits.push(`|F(${state.n})| = ${len.toLocaleString()}`);
   if (state.stats.circles != null) bits.push(`${state.stats.circles.toLocaleString()} circles drawn`);
   if (state.stats.points != null) bits.push(`${state.stats.points.toLocaleString()} points`);
+  if (state.mode === "graph") {
+    bits.push(`k = ${state.opts.k}`);
+    if (state.stats.vertices != null) {
+      bits.push(`|V| = ${state.stats.vertices.toLocaleString()}`);
+      bits.push(`|E| = ${state.stats.edges.toLocaleString()}`);
+      bits.push(
+        `${state.stats.components.toLocaleString()} component${state.stats.components === 1 ? "" : "s"}`
+      );
+    }
+  }
   if (state.mode === "bisection") {
     const last = state.steps[state.steps.length - 1];
     if (last) bits.push(`bracket [${fmtFrac(...last.lo)}, ${fmtFrac(...last.hi)}]`);
@@ -130,14 +181,16 @@ function toggleAnimate(on) {
   stepSweep();
 }
 
-/* ---------- pan & zoom (ford + line modes) ---------- */
+/* ---------- pan & zoom (ford, line and graph modes) ---------- */
 
 function attachPanZoom() {
   let dragging = false;
   let lx = 0, ly = 0;
 
+  const pannable = () => state.mode === "ford" || state.mode === "line" || state.mode === "graph";
+
   canvas.addEventListener("mousedown", (e) => {
-    if (state.mode !== "ford" && state.mode !== "line") return;
+    if (!pannable()) return;
     dragging = true;
     lx = e.clientX; ly = e.clientY;
     canvas.classList.add("grabbing");
@@ -156,36 +209,52 @@ function attachPanZoom() {
       state.view.y0 += dy * state.view.span;
     } else if (state.mode === "line") {
       state.lineView.x0 -= dx * state.lineView.span;
+    } else if (state.mode === "graph") {
+      state.graphView.cx -= dx / state.graphView.s;
+      state.graphView.cy += dy / state.graphView.s;
     }
     scheduleRender();
   });
 
   canvas.addEventListener("wheel", (e) => {
-    if (state.mode !== "ford" && state.mode !== "line") return;
+    if (!pannable()) return;
     e.preventDefault();
     const rect = canvas.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
-    const view = state.mode === "ford" ? state.view : state.lineView;
+    const W = canvas.clientWidth;
+    const Hh = canvas.clientHeight;
     const factor = e.deltaY > 0 ? 1.18 : 1 / 1.18;
-    const newSpan = Math.min(4, Math.max(1e-7, view.span * factor));
-    // zoom around cursor
-    if (state.mode === "ford") {
-      const wx = view.x0 + mx * view.span;
-      const wy = view.y0 + (canvas.clientHeight - my) * view.span;
-      view.x0 = wx - mx * newSpan;
-      view.y0 = wy - (canvas.clientHeight - my) * newSpan;
+
+    if (state.mode === "graph") {
+      const v = state.graphView;
+      const newS = Math.min(6000, Math.max(40, v.s * factor));
+      const wx = v.cx + (mx - W / 2) / v.s;
+      const wy = v.cy + (Hh / 2 - my) / v.s;
+      v.cx = wx - (mx - W / 2) / newS;
+      v.cy = wy - (Hh / 2 - my) / newS;
+      v.s = newS;
     } else {
-      const wx = view.x0 + mx * view.span;
-      view.x0 = wx - mx * newSpan;
+      const view = state.mode === "ford" ? state.view : state.lineView;
+      const newSpan = Math.min(4, Math.max(1e-7, view.span * factor));
+      if (state.mode === "ford") {
+        const wx = view.x0 + mx * view.span;
+        const wy = view.y0 + (Hh - my) * view.span;
+        view.x0 = wx - mx * newSpan;
+        view.y0 = wy - (Hh - my) * newSpan;
+      } else {
+        const wx = view.x0 + mx * view.span;
+        view.x0 = wx - mx * newSpan;
+      }
+      view.span = newSpan;
     }
-    view.span = newSpan;
     scheduleRender();
   }, { passive: false });
 
   // touch: single-finger pan, pinch zoom
   let touchState = null;
   canvas.addEventListener("touchstart", (e) => {
+    if (!pannable()) return;
     if (e.touches.length === 1) {
       touchState = { type: "pan", x: e.touches[0].clientX, y: e.touches[0].clientY };
     } else if (e.touches.length === 2) {
@@ -193,7 +262,6 @@ function attachPanZoom() {
       touchState = {
         type: "pinch",
         dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
-        cx: (a.clientX + b.clientX) / 2,
       };
     }
   }, { passive: true });
@@ -210,14 +278,22 @@ function attachPanZoom() {
         state.view.y0 += dy * state.view.span;
       } else if (state.mode === "line") {
         state.lineView.x0 -= dx * state.lineView.span;
+      } else if (state.mode === "graph") {
+        state.graphView.cx -= dx / state.graphView.s;
+        state.graphView.cy += dy / state.graphView.s;
       }
       scheduleRender();
     } else if (touchState.type === "pinch" && e.touches.length === 2) {
       const [a, b] = e.touches;
       const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
       const factor = touchState.dist / Math.max(1, dist);
-      const view = state.mode === "ford" ? state.view : state.lineView;
-      view.span = Math.min(4, Math.max(1e-7, view.span * factor));
+      if (state.mode === "graph") {
+        const v = state.graphView;
+        v.s = Math.min(6000, Math.max(40, v.s * factor));
+      } else {
+        const view = state.mode === "ford" ? state.view : state.lineView;
+        view.span = Math.min(4, Math.max(1e-7, view.span * factor));
+      }
       touchState.dist = dist;
       scheduleRender();
     }
@@ -226,6 +302,10 @@ function attachPanZoom() {
 }
 
 /* ---------- controls ---------- */
+
+function updateNLabel() {
+  $("nName").textContent = state.mode === "graph" ? "Vertex height H" : "Max denominator";
+}
 
 function buildControls() {
   // palette select
@@ -242,10 +322,27 @@ function buildControls() {
   document.querySelectorAll(".modeBtn").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.mode = btn.dataset.mode;
-      document.querySelectorAll(".modeBtn").forEach((b) => b.classList.toggle("active", b === btn));
+      document.querySelectorAll(".modeBtn").forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", String(on));
+      });
       const isBis = state.mode === "bisection";
       $("targetGroup").style.display = isBis || state.mode === "line" ? "" : "none";
       $("plotOpts").style.display = state.mode === "plot" ? "" : "none";
+      $("graphOpts").style.display = state.mode === "graph" ? "" : "none";
+      updateNLabel();
+      const slider = $("nSlider");
+      if (state.mode === "graph") {
+        slider.max = GRAPH_H_MAX;
+        if (state.n > GRAPH_H_MAX) {
+          state.n = GRAPH_H_MAX;
+          slider.value = state.n;
+          $("nLabel").textContent = state.n;
+        }
+      } else {
+        slider.max = 500;
+      }
       if (isBis || state.mode === "line") computeBisection();
       resetView();
       scheduleRender();
@@ -264,6 +361,12 @@ function buildControls() {
   palSel.addEventListener("change", () => {
     state.paletteName = palSel.value;
     applyAccent();
+    scheduleRender();
+  });
+
+  // k-Farey graph index
+  $("kSelect").addEventListener("change", (e) => {
+    state.opts.k = parseInt(e.target.value, 10);
     scheduleRender();
   });
 
@@ -366,6 +469,7 @@ function init() {
   resetView();
   computeBisection();
   $("nLabel").textContent = state.n;
+  updateNLabel();
 
   // deep-link via hash: #ford/n=64/palette=Sunset Ember/target=0.318
   const m = location.hash.match(/#(\w+)\/n=(\d+)/);
@@ -373,8 +477,18 @@ function init() {
     state.mode = m[1];
     state.n = Math.min(500, parseInt(m[2], 10));
     $("nSlider").value = state.n;
-    document.querySelectorAll(".modeBtn").forEach((b) =>
-      b.classList.toggle("active", b.dataset.mode === state.mode));
+    document.querySelectorAll(".modeBtn").forEach((b) => {
+      const on = b.dataset.mode === state.mode;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    if (state.mode === "graph") {
+      $("nSlider").max = GRAPH_H_MAX;
+      state.n = Math.min(state.n, GRAPH_H_MAX);
+      $("nSlider").value = state.n;
+      $("nLabel").textContent = state.n;
+      $("graphOpts").style.display = "";
+    }
   }
   const pm = location.hash.match(/palette=([^&]+)/);
   if (pm) {
@@ -382,6 +496,7 @@ function init() {
     $("palette").value = state.paletteName;
     applyAccent();
   }
+  updateNLabel();
 
   window.addEventListener("resize", scheduleRender);
   render();

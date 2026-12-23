@@ -4,7 +4,7 @@
 
 import {
   gcd, totient, fareyLength, fareySequence, mediant,
-  fareyBisection, closestFarey,
+  fareyBisection, closestFarey, fareyGraph,
 } from "../js/farey.js";
 
 let failures = 0;
@@ -89,6 +89,64 @@ console.log("closest Farey fraction");
   check("error < 0.0002", err < 0.0002, `err=${err}`);
   const [p2, q2] = closestFarey(0.5, 8);
   check("closest to 0.5 with q<=8 is 1/2", p2 === 1 && q2 === 2);
+}
+
+console.log("k-Farey graph (Lopez et al., Poincare disk)");
+{
+  const H = 12;
+  // vertices: the point at infinity [1,0] plus every reduced p/q,
+  // 1 <= q <= H, -H <= p <= H
+  let brute = 1;
+  for (let q = 1; q <= H; q++) {
+    for (let p = -H; p <= H; p++) {
+      if (gcd(p, q) === 1) brute++;
+    }
+  }
+  const g1 = fareyGraph(H, 1);
+  check("|V| matches brute-force coprime count + infinity", g1.verts.length === brute,
+    `got ${g1.verts.length}, want ${brute}`);
+  check("vertex 0 is the point at infinity", g1.verts[0][0] === 1 && g1.verts[0][1] === 0);
+
+  // k=1: every edge is a Farey-neighbor pair, |pt - qs| = 1
+  let det1 = true;
+  for (const [i, j] of g1.edges) {
+    const [p, q] = g1.verts[i];
+    const [s, t] = g1.verts[j];
+    if (Math.abs(p * t - q * s) !== 1) det1 = false;
+  }
+  check("k=1: all edges have |pt - qs| = 1", det1);
+
+  // consecutive pairs of F(12) must appear as graph edges
+  const index = new Map(g1.verts.map((v, i) => [v[0] + "/" + v[1], i]));
+  const edgeSet = new Set(g1.edges.map(([i, j]) => Math.min(i, j) + ":" + Math.max(i, j)));
+  const seq = [...fareySequence(H)];
+  let consecutive = true;
+  for (let i = 0; i + 1 < seq.length; i++) {
+    const a = index.get(seq[i][0] + "/" + seq[i][1]);
+    const b = index.get(seq[i + 1][0] + "/" + seq[i + 1][1]);
+    if (a == null || b == null || !edgeSet.has(Math.min(a, b) + ":" + Math.max(a, b))) {
+      consecutive = false;
+    }
+  }
+  check("consecutive F(12) pairs are all edges", consecutive);
+
+  // k=3: determinant condition holds on every edge
+  const g3 = fareyGraph(H, 3);
+  let det3 = true;
+  for (const [i, j] of g3.edges) {
+    const [p, q] = g3.verts[i];
+    const [s, t] = g3.verts[j];
+    if (Math.abs(p * t - q * s) !== 3) det3 = false;
+  }
+  check("k=3: all edges have |pt - qs| = 3", det3);
+
+  // connected components (prime-power formula p^(l-1)(p+1) for k = p^l)
+  check("F_1 is connected", g1.compCount === 1, `got ${g1.compCount}`);
+  check("F_2 has 3 components", fareyGraph(H, 2).compCount === 3);
+  check("F_3 has 4 components", fareyGraph(H, 3).compCount === 4);
+  check("F_7 has 8 components (paper's picture)", fareyGraph(H, 7).compCount === 8,
+    `got ${fareyGraph(H, 7).compCount}`);
+  check("F_7 stays 8 components at H=30", fareyGraph(30, 7).compCount === 8);
 }
 
 if (failures) {

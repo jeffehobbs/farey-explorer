@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Farey Explorer — interactive Farey fraction visualizations</title>
-<meta name="description" content="An interactive explorer for Farey sequences, Ford circles, mediant bisection, and the fractal beauty of freshman sums.">
+<meta name="description" content="An interactive explorer for Farey sequences, Ford circles, k-Farey graphs on the Poincaré disk, mediant bisection, and the fractal beauty of freshman sums.">
 <link rel="stylesheet" href="css/style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='10' cy='20' r='8' fill='none' stroke='%237bd389' stroke-width='2'/%3E%3Ccircle cx='22' cy='24' r='4' fill='none' stroke='%231fa2a8' stroke-width='2'/%3E%3Ccircle cx='26' cy='26.5' r='1.5' fill='%23f6fbb0'/%3E%3C/svg%3E">
 </head>
@@ -35,28 +35,36 @@
     hyperbolic families and other patterns (Borkovitz). Feeding a target like 1/π through repeated
     mediants is the classic way to find its best rational approximations (Scientific American).
   </p>
+  <p>
+    The <b>Farey graph</b> mode embeds the graph on all rationals (plus a point at infinity) in the
+    <b>Poincaré disk</b> of hyperbolic space: vertices live on the boundary circle, and two fractions
+    <i>p</i>/<i>q</i>, <i>s</i>/<i>t</i> are joined by a geodesic arc when |<i>pt</i> − <i>qs</i>| =
+    <i>k</i>. The 1-Farey graph triangulates hyperbolic space; for other <i>k</i> the graph breaks
+    into connected components (𝓕₇ has eight), colored here per component.
+  </p>
   <p class="src">
     Sources:
     <a href="https://www.scientificamerican.com/article/farey-fractions-create-beautiful-fractal-images/">Scientific American — Farey fractions &amp; fractal images</a> ·
     <a href="https://debraborkovitz.com/2012/06/farey-fraction-visual-patterns/">Borkovitz — Farey fraction visual patterns</a> ·
-    <a href="https://web.sas.upenn.edu/miguel-a-lopez-rondon/2021/07/11/farey/">M. A. López Rondon — Farey sequences</a> (link currently offline)
+    <a href="https://web.sas.upenn.edu/miguellopez/2021/07/11/farey/">M. Lopez — Farey graphs (Poincaré-disk pictures)</a>
   </p>
 </section>
 
 <main>
   <aside id="controls">
     <div class="group">
-      <label class="groupLabel">Visualization</label>
-      <div class="modeGrid">
-        <button class="modeBtn active" data-mode="ford">Ford circles</button>
-        <button class="modeBtn" data-mode="plot">Pattern plot</button>
-        <button class="modeBtn" data-mode="line">Number line</button>
-        <button class="modeBtn" data-mode="bisection">Mediant bisection</button>
+      <label class="groupLabel" id="vizLabel">Visualization</label>
+      <div class="modeGrid" role="group" aria-labelledby="vizLabel">
+        <button class="modeBtn active" data-mode="ford" aria-pressed="true">Ford circles</button>
+        <button class="modeBtn" data-mode="plot" aria-pressed="false">Pattern plot</button>
+        <button class="modeBtn" data-mode="line" aria-pressed="false">Number line</button>
+        <button class="modeBtn" data-mode="bisection" aria-pressed="false">Mediant bisection</button>
+        <button class="modeBtn" data-mode="graph" aria-pressed="false">Farey graph</button>
       </div>
     </div>
 
     <div class="group">
-      <label class="groupLabel" for="nSlider">Max denominator <span id="nLabel" class="val">24</span></label>
+      <label class="groupLabel" for="nSlider"><span id="nName">Max denominator</span> <span id="nLabel" class="val">24</span></label>
       <input type="range" id="nSlider" min="2" max="500" value="24" step="1">
       <label class="checkLine">
         <input type="checkbox" id="animateToggle"> Animate (sweep n up &amp; down)
@@ -98,6 +106,27 @@
       </select>
     </div>
 
+    <div class="group" id="graphOpts" style="display:none">
+      <label class="groupLabel" for="kSelect">Farey graph 𝓕<sub>k</sub> (edge determinant k)</label>
+      <select id="kSelect">
+        <option value="1" selected>k = 1 — Farey graph</option>
+        <option value="2">k = 2</option>
+        <option value="3">k = 3</option>
+        <option value="5">k = 5</option>
+        <option value="7">k = 7 — eight components</option>
+        <option value="10">k = 10</option>
+        <option value="29">k = 29</option>
+        <option value="50">k = 50</option>
+        <option value="64">k = 64</option>
+        <option value="101">k = 101</option>
+      </select>
+      <p class="hint">
+        Poincaré-disk embedding: geodesic arcs join p/q and s/t when |pt − qs| = k.
+        Arcs are colored by connected component — the circular pictures from the
+        López–Gaster–Rexer–Riell–Xiao paper.
+      </p>
+    </div>
+
     <div class="group btnRow">
       <button id="resetBtn" class="ghostBtn">Reset view</button>
       <button id="exportBtn" class="ghostBtn">Export PNG</button>
@@ -111,11 +140,6 @@
     <div id="status">loading…</div>
   </section>
 </main>
-
-<footer>
-  Built with plain JavaScript &amp; canvas — no dependencies.
-  <a href="https://github.com/jeffehobbs/farey-explorer">Source on GitHub</a>.
-</footer>
 
 <script type="module" src="js/app.js"></script>
 </body>

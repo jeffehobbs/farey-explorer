@@ -147,6 +147,90 @@ export function fmtFrac(p, q) {
   return q === 1 ? `${p}` : `${p}/${q}`;
 }
 
+/* ---------- k-Farey graph on the Poincaré disk ---------- */
+
+/**
+ * Finite truncation of the k-Farey graph (Lopez, Gaster, Rexer, Riell, Xiao
+ * 2018 — the circular pictures on their UPenn post). Vertices: the point at
+ * infinity (stored as [1,0], index 0) plus every reduced fraction p/q with
+ * 1 <= q <= H and |p| <= H. Two vertices p/q, s/t are joined when
+ * |p*t - q*s| = k (the determinant condition); k = 1 is the classical Farey
+ * graph whose edges are exactly the Farey-neighbor pairs.
+ *
+ * Returns { verts, edges, comps, compCount }: comps[i] is the connected-
+ * component id of vertex i (components are colored in the renderer, mirroring
+ * the paper's F_7 picture with its eight colored components).
+ */
+export function fareyGraph(H, k) {
+  const verts = [[1, 0]];
+  const index = new Map(); // key (p+H)*(2*H+1)+q -> vertex index
+  const byDen = [];
+  for (let q = 1; q <= H; q++) {
+    byDen[q] = [];
+    for (let p = -H; p <= H; p++) {
+      if (gcd(p, q) === 1) {
+        index.set((p + H) * (2 * H + 1) + q, verts.length);
+        byDen[q].push(verts.length);
+        verts.push([p, q]);
+      }
+    }
+  }
+
+  const edges = [];
+  for (let i = 0; i < verts.length; i++) {
+    const [p, q] = verts[i];
+    if (q === 0) {
+      // infinity = 1/0 joins s/t whenever |1*t - 0*s| = |t| = k
+      for (const j of byDen[k] || []) if (j > i) edges.push([i, j]);
+      continue;
+    }
+    for (let t = 1; t <= H; t++) {
+      // p*t - q*s = ±k  =>  s = (p*t ∓ k)/q, must be an integer
+      const a = p * t - k;
+      if (a % q === 0) {
+        const s = a / q;
+        const j = index.get((s + H) * (2 * H + 1) + t);
+        if (j !== undefined && j > i) edges.push([i, j]);
+      }
+      const b = p * t + k;
+      if (b % q === 0) {
+        const s = b / q;
+        const j = index.get((s + H) * (2 * H + 1) + t);
+        if (j !== undefined && j > i) edges.push([i, j]);
+      }
+    }
+  }
+
+  // connected components via union-find
+  const parent = verts.map((_, i) => i);
+  const find = (x) => {
+    while (parent[x] !== x) {
+      parent[x] = parent[parent[x]];
+      x = parent[x];
+    }
+    return x;
+  };
+  for (const [i, j] of edges) {
+    const a = find(i);
+    const b = find(j);
+    if (a !== b) parent[a] = b;
+  }
+  const comps = new Array(verts.length);
+  const remap = new Map();
+  let compCount = 0;
+  for (let i = 0; i < verts.length; i++) {
+    const r = find(i);
+    let id = remap.get(r);
+    if (id === undefined) {
+      id = compCount++;
+      remap.set(r, id);
+    }
+    comps[i] = id;
+  }
+
+  return { verts, edges, comps, compCount };
+}
+
 export function fmtNum(x, digits = 6) {
   return Number(x).toFixed(digits).replace(/0+$/, "").replace(/\.$/, ".0").replace(/\.0$/, "");
 }

@@ -433,3 +433,125 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
 }
+
+/* ---------- k-Farey graph in the Poincaré disk ---------- */
+
+/**
+ * Cayley transform maps the real line (with infinity) onto the unit circle:
+ * x -> (x - i)/(x + i). Rationals become boundary vertices; k-Farey edges
+ * become geodesic arcs (circle arcs orthogonal to the boundary).
+ */
+function cayley(x) {
+  if (!isFinite(x)) return [1, 0];
+  const d = x * x + 1;
+  return [(x * x - 1) / d, (-2 * x) / d];
+}
+
+/** Geodesic arc between two unit-circle points a, b, as a polyline. */
+function geodesic(ax, ay, bx, by, samples = 22) {
+  const det = ax * by - ay * bx;
+  const pts = [];
+  if (Math.abs(det) < 1e-9) {
+    // antipodal (or identical): the geodesic is a diameter
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples;
+      pts.push([ax + (bx - ax) * t, ay + (by - ay) * t]);
+    }
+    return pts;
+  }
+  // center m of the orthogonal circle: Re(m * conj(a)) = Re(m * conj(b)) = 1
+  const mx = (by - ay) / det;
+  const my = (ax - bx) / det;
+  const r = Math.sqrt(Math.max(1e-9, mx * mx + my * my - 1));
+  const t0 = Math.atan2(ay - my, ax - mx);
+  let t1 = Math.atan2(by - my, bx - mx);
+  let d = t1 - t0;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  // pick the arc that lies inside the unit disk
+  const mid = t0 + d / 2;
+  if (Math.hypot(mx + r * Math.cos(mid), my + r * Math.sin(mid)) > 1) {
+    d = d > 0 ? d - 2 * Math.PI : d + 2 * Math.PI;
+  }
+  for (let i = 0; i <= samples; i++) {
+    const t = t0 + (d * i) / samples;
+    pts.push([mx + r * Math.cos(t), my + r * Math.sin(t)]);
+  }
+  return pts;
+}
+
+export function renderGraph(ctx, W, H, state) {
+  const { graph, palette, opts, view } = state;
+  drawBackground(ctx, W, H, palette);
+  if (!graph) return;
+  const { verts, edges, comps, compCount } = graph;
+  state.stats.vertices = verts.length;
+  state.stats.edges = edges.length;
+  state.stats.components = compCount;
+
+  const s = view.s; // pixels per disk-radius unit
+  const dpr = ctx.__dpr || 1;
+
+  // cache polyline buckets (world coords) so pan/zoom only re-strokes
+  const cacheKey = `${verts.length}|${edges.length}|${compCount}|${palette.name}`;
+  if (graph._cacheKey !== cacheKey) {
+    const pts = verts.map(([p, q]) => cayley(q === 0 ? Infinity : p / q));
+    const bucketCount = compCount > 1 ? Math.min(compCount, 64) : 14;
+    const bucketOf = (i, j) =>
+      compCount > 1
+        ? Math.floor((((comps[i] * 0.618033988749895) % 1) * bucketCount)) % bucketCount
+        : (((i * 2654435761) ^ (j * 40503)) >>> 0) % bucketCount;
+    const paths = Array.from({ length: bucketCount }, () => new Path2D());
+    for (const [i, j] of edges) {
+      const path = paths[bucketOf(i, j)];
+      const poly = geodesic(pts[i][0], pts[i][1], pts[j][0], pts[j][1]);
+      path.moveTo(poly[0][0], poly[0][1]);
+      for (let k = 1; k < poly.length; k++) path.lineTo(poly[k][0], poly[k][1]);
+    }
+    const boundary = new Path2D();
+    boundary.arc(0, 0, 1, 0, 2 * Math.PI);
+    graph._cacheKey = cacheKey;
+    graph._pts = pts;
+    graph._paths = paths;
+    graph._boundary = boundary;
+  }
+
+  // world -> screen transform for the disk
+  ctx.setTransform(
+    dpr * s, 0, 0, -dpr * s,
+    dpr * (W / 2 - view.cx * s),
+    dpr * (H / 2 + view.cy * s)
+  );
+
+  ctx.lineCap = "round";
+  ctx.lineWidth = 1.35 / s;
+  for (let b = 0; b < graph._paths.length; b++) {
+    ctx.strokeStyle = palette.colorAt(((b + 0.5) / graph._paths.length + 0.07) % 1);
+    ctx.stroke(graph._paths[b]);
+  }
+  ctx.strokeStyle = "rgba(255,255,255,0.35)";
+  ctx.lineWidth = 1.6 / s;
+  ctx.stroke(graph._boundary);
+
+  // screen-space overlay: anchor dots + labels for q <= 2
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (opts.labels) {
+    ctx.font = "12px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < verts.length; i++) {
+      const [p, q] = verts[i];
+      if (q !== 0 && q > 2) continue;
+      const [x, y] = graph._pts[i];
+      const sx = W / 2 + (x - view.cx) * s;
+      const sy = H / 2 - (y - view.cy) * s;
+      if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
+      ctx.fillStyle = palette.colorAt(q === 0 ? 0.5 : 0.15);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.fillText(q === 0 ? "∞" : fmtFrac(p, q), sx + x * 14, sy - y * 14);
+    }
+  }
+}
