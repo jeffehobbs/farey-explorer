@@ -88,42 +88,6 @@ export function mediant(a, b, c, d) {
 }
 
 /**
- * Stern–Brocot bisection toward a target value x.
- *
- * Walks down the Stern–Brocot tree, always comparing x against the
- * mediant of the current bracketing interval. Returns the ordered list
- * of brackets visited plus the final neighbors that tightly bound x.
- *
- * steps: [{ lo, hi, med, went }] — lo/hi are [num, den] fractions,
- * med is the mediant tested at that step, went is "L" or "R".
- * result: the final bracket [lo, hi] with hi - lo minimal.
- */
-export function fareyBisection(x, maxSteps = 40) {
-  let la = 0, lb = 1; // lo = 0/1
-  let ra = 1, rd = 1; // hi = 1/1
-  const steps = [];
-  for (let i = 0; i < maxSteps; i++) {
-    const ma = la + ra;
-    const mb = lb + rd;
-    const m = ma / mb;
-    const went = x < m ? "L" : "R";
-    steps.push({
-      lo: [la, lb],
-      hi: [ra, rd],
-      med: [ma, mb],
-      went,
-    });
-    if (x < m) {
-      ra = ma; rd = mb;
-    } else {
-      la = ma; lb = mb;
-    }
-    if (steps.length > 0 && ra * lb - la * rd === 1 && i > maxSteps - 1) break;
-  }
-  return { steps, lo: [la, lb], hi: [ra, rd] };
-}
-
-/**
  * The fraction p/q with q <= maxDen closest to x.
  * Brute force over denominators is exact and fast for q <= a few thousand.
  * Returns [p, q, error].

@@ -5,7 +5,6 @@
 import {
   fareySequence,
   fareyLength,
-  fareyBisection,
   closestFarey,
   fareyGraph,
   fmtFrac,
@@ -15,7 +14,6 @@ import {
   renderFord,
   renderPlot,
   renderLine,
-  renderBisection,
   renderGraph,
 } from "./renderers.js";
 
@@ -28,7 +26,6 @@ const state = {
   n: 24,
   paletteName: "Aurora",
   target: 0.3183,
-  targetText: "0.3183",
   view: { x0: -0.05, y0: -0.02, span: 1.1 / 900 }, // ford view
   plotView: null,
   lineView: { x0: 0, span: 1 },
@@ -43,7 +40,6 @@ const state = {
     k: 1, // k-Farey graph index
   },
   stats: {},
-  steps: [],
 };
 
 let canvas, ctx;
@@ -65,12 +61,6 @@ function resetView() {
       s: Math.min(canvas.clientWidth, canvas.clientHeight) * 0.46,
     };
   }
-}
-
-function computeBisection() {
-  const t = parseFloat(state.targetText);
-  state.target = isFinite(t) ? t : null;
-  state.steps = state.target == null ? [] : fareyBisection(state.target, 14).steps;
 }
 
 function currentH() {
@@ -116,8 +106,6 @@ function render() {
   if (state.mode === "ford") renderFord(ctx, W, H, common);
   else if (state.mode === "plot") renderPlot(ctx, W, H, common);
   else if (state.mode === "line") renderLine(ctx, W, H, common);
-  else if (state.mode === "bisection")
-    renderBisection(ctx, W, H, { ...common, steps: state.steps });
   else if (state.mode === "graph")
     renderGraph(ctx, W, H, { ...common, graph: getGraph(), view: state.graphView });
   const ms = performance.now() - t0;
@@ -138,11 +126,7 @@ function render() {
       );
     }
   }
-  if (state.mode === "bisection") {
-    const last = state.steps[state.steps.length - 1];
-    if (last) bits.push(`bracket [${fmtFrac(...last.lo)}, ${fmtFrac(...last.hi)}]`);
-  }
-  if (state.target != null && (state.mode === "line" || state.mode === "bisection")) {
+  if (state.target != null && state.mode === "line") {
     const best = closestFarey(state.target, state.n);
     if (best) bits.push(`closest ≤ F(${state.n}): ${fmtFrac(best[0], best[1])}`);
   }
@@ -174,7 +158,6 @@ function toggleAnimate(on) {
     if (state.n <= 2) { animDir = 1; state.n = 3; }
     $("nSlider").value = state.n;
     $("nLabel").textContent = state.n;
-    if (state.mode === "bisection") computeBisection();
     render();
     state._sweep = requestAnimationFrame(() => setTimeout(stepSweep, 30));
   };
@@ -327,8 +310,7 @@ function buildControls() {
         b.classList.toggle("active", on);
         b.setAttribute("aria-pressed", String(on));
       });
-      const isBis = state.mode === "bisection";
-      $("targetGroup").style.display = isBis || state.mode === "line" ? "" : "none";
+      $("targetGroup").style.display = state.mode === "line" ? "" : "none";
       $("plotOpts").style.display = state.mode === "plot" ? "" : "none";
       $("graphOpts").style.display = state.mode === "graph" ? "" : "none";
       updateNLabel();
@@ -343,7 +325,6 @@ function buildControls() {
       } else {
         slider.max = 500;
       }
-      if (isBis || state.mode === "line") computeBisection();
       resetView();
       scheduleRender();
     });
@@ -390,7 +371,6 @@ function buildControls() {
     const t = parseFloat(targetInput.value);
     if (isFinite(t) && t >= 0 && t <= 1) {
       state.target = t;
-      computeBisection();
       scheduleRender();
     }
   };
@@ -467,7 +447,6 @@ function init() {
   applyAccent();
   attachPanZoom();
   resetView();
-  computeBisection();
   $("nLabel").textContent = state.n;
   updateNLabel();
 
@@ -489,6 +468,7 @@ function init() {
       $("nLabel").textContent = state.n;
       $("graphOpts").style.display = "";
     }
+    if (state.mode === "line") $("targetGroup").style.display = "";
   }
   const pm = location.hash.match(/palette=([^&]+)/);
   if (pm) {

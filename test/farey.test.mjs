@@ -4,7 +4,7 @@
 
 import {
   gcd, totient, fareyLength, fareySequence, mediant,
-  fareyBisection, closestFarey, fareyGraph,
+  closestFarey, fareyGraph,
 } from "../js/farey.js";
 
 let failures = 0;
@@ -66,20 +66,6 @@ console.log("mediants");
   check("1/5 ⊕ 1/3 = 1/4", p === 1 && q === 4, `got ${p}/${q}`);
   const [p2, q2] = mediant(0, 1, 1, 1);
   check("0/1 ⊕ 1/1 = 1/2", p2 === 1 && q2 === 2);
-}
-
-console.log("bisection toward 1/pi");
-{
-  const x = 1 / Math.PI;
-  const { steps, lo, hi } = fareyBisection(x, 12);
-  check("steps recorded", steps.length === 12);
-  check("bracket contains 1/pi", lo[0] / lo[1] < x && x < hi[0] / hi[1]);
-  // SciAm: at denominators < 100 the bracket is 7/22 .. 29/91
-  const deep = fareyBisection(x, 20);
-  const denomOk =
-    (deep.lo[0] === 7 && deep.lo[1] === 22) || (deep.hi[0] === 29 && deep.hi[1] === 91);
-  check("deep bracket touches 7/22 or 29/91 (SciAm)", denomOk,
-    `lo=${deep.lo} hi=${deep.hi}`);
 }
 
 console.log("closest Farey fraction");
