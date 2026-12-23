@@ -1,0 +1,259 @@
+/* style.css — Farey Explorer */
+
+:root {
+  --accent: #7bd389;
+  --bg0: #060a14;
+  --bg1: #0c1424;
+  --panel: rgba(255, 255, 255, 0.045);
+  --panelBorder: rgba(255, 255, 255, 0.09);
+  --text: #e8edf6;
+  --textDim: #9aa7bd;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: radial-gradient(1200px 700px at 80% -10%, #14243f 0%, var(--bg1) 45%, var(--bg0) 100%);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* ---------- header ---------- */
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 22px 10px;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  background: linear-gradient(90deg, var(--text), var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.tagline {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--textDim);
+}
+
+/* ---------- about panel ---------- */
+
+#about {
+  margin: 0 22px 12px;
+  padding: 14px 18px;
+  background: var(--panel);
+  border: 1px solid var(--panelBorder);
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--textDim);
+}
+
+#about b { color: var(--text); }
+#about .src { font-size: 12px; margin-bottom: 0; }
+#about a { color: var(--accent); text-decoration: none; }
+#about a:hover { text-decoration: underline; }
+
+/* ---------- layout ---------- */
+
+main {
+  flex: 1;
+  display: flex;
+  gap: 14px;
+  padding: 0 22px 12px;
+  min-height: 0;
+}
+
+#controls {
+  width: 240px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--panelBorder);
+  border-radius: 14px;
+  backdrop-filter: blur(6px);
+  overflow-y: auto;
+}
+
+.group { display: flex; flex-direction: column; gap: 8px; }
+
+.groupLabel {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--textDim);
+}
+
+.val {
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+/* mode buttons */
+
+.modeGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.modeBtn, .ghostBtn {
+  appearance: none;
+  border: 1px solid var(--panelBorder);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.05s;
+}
+
+.modeBtn:hover, .ghostBtn:hover { background: rgba(255, 255, 255, 0.1); }
+.modeBtn:active, .ghostBtn:active { transform: scale(0.97); }
+
+.modeBtn.active {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* inputs */
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+select, input[type="number"] {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  border: 1px solid var(--panelBorder);
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 13px;
+}
+
+select:focus, input[type="number"]:focus { outline: 1px solid var(--accent); }
+
+.checkLine {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--textDim);
+  cursor: pointer;
+}
+
+.checkLine input { accent-color: var(--accent); }
+
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.curveChip {
+  border: 1px solid var(--panelBorder);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--textDim);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12px;
+  font-family: var(--mono);
+  cursor: pointer;
+}
+
+.curveChip.on {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.btnRow { flex-direction: row; gap: 8px; }
+.btnRow .ghostBtn { flex: 1; }
+
+.hint {
+  font-size: 11.5px;
+  color: var(--textDim);
+  margin: auto 0 0;
+  padding-top: 10px;
+}
+
+/* ---------- stage ---------- */
+
+#stageWrap {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--panelBorder);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+
+#stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+#stage.grabbing { cursor: grabbing; }
+
+#status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 7px 14px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--textDim);
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.55), transparent);
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- footer ---------- */
+
+footer {
+  padding: 10px 22px 16px;
+  font-size: 12px;
+  color: var(--textDim);
+}
+
+footer a { color: var(--accent); text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+
+/* ---------- responsive ---------- */
+
+@media (max-width: 760px) {
+  main { flex-direction: column; }
+  #controls { width: 100%; }
+  #stageWrap { min-height: 55vh; }
+}

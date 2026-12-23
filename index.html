@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Farey Explorer — interactive Farey fraction visualizations</title>
+<meta name="description" content="An interactive explorer for Farey sequences, Ford circles, mediant bisection, and the fractal beauty of freshman sums.">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='10' cy='20' r='8' fill='none' stroke='%237bd389' stroke-width='2'/%3E%3Ccircle cx='22' cy='24' r='4' fill='none' stroke='%231fa2a8' stroke-width='2'/%3E%3Ccircle cx='26' cy='26.5' r='1.5' fill='%23f6fbb0'/%3E%3C/svg%3E">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>Farey Explorer</h1>
+    <p class="tagline">Freshman sums, Ford circles &amp; the fractal beauty of fractions</p>
+  </div>
+  <button id="aboutBtn" class="ghostBtn" title="What is this?">About</button>
+</header>
+
+<section id="about" hidden>
+  <p>
+    A <b>Farey sequence</b> <i>F</i>(<i>n</i>) lists every reduced fraction between 0 and 1 whose
+    denominator is at most <i>n</i>, in order. Between any two neighbors sits their
+    <b>mediant</b> (the “Farey sum”): add numerators, add denominators —
+    1/5 ⊕ 1/3 = 2/8 = 1/4. Repeated mediant insertion builds each sequence from the last
+    (Haros, Farey, Cauchy — and the Stern–Brocot tree).
+  </p>
+  <p>
+    Draw a circle of radius 1/2<i>q</i>² tangent to the x-axis under every fraction <i>p</i>/<i>q</i>
+    and you get <b>Ford circles</b>: they never overlap, only touch — and two circles touch exactly
+    when their fractions are Farey neighbors. The result is an Apollonian-style fractal gasket.
+  </p>
+  <p>
+    Plotting each fraction as a point (<i>p</i>/<i>q</i>, <i>q</i>) — denominator as height — reveals
+    hyperbolic families and other patterns (Borkovitz). Feeding a target like 1/π through repeated
+    mediants is the classic way to find its best rational approximations (Scientific American).
+  </p>
+  <p class="src">
+    Sources:
+    <a href="https://www.scientificamerican.com/article/farey-fractions-create-beautiful-fractal-images/">Scientific American — Farey fractions &amp; fractal images</a> ·
+    <a href="https://debraborkovitz.com/2012/06/farey-fraction-visual-patterns/">Borkovitz — Farey fraction visual patterns</a> ·
+    <a href="https://web.sas.upenn.edu/miguel-a-lopez-rondon/2021/07/11/farey/">M. A. López Rondon — Farey sequences</a> (link currently offline)
+  </p>
+</section>
+
+<main>
+  <aside id="controls">
+    <div class="group">
+      <label class="groupLabel">Visualization</label>
+      <div class="modeGrid">
+        <button class="modeBtn active" data-mode="ford">Ford circles</button>
+        <button class="modeBtn" data-mode="plot">Pattern plot</button>
+        <button class="modeBtn" data-mode="line">Number line</button>
+        <button class="modeBtn" data-mode="bisection">Mediant bisection</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <label class="groupLabel" for="nSlider">Max denominator <span id="nLabel" class="val">24</span></label>
+      <input type="range" id="nSlider" min="2" max="500" value="24" step="1">
+      <label class="checkLine">
+        <input type="checkbox" id="animateToggle"> Animate (sweep n up &amp; down)
+      </label>
+    </div>
+
+    <div class="group">
+      <label class="groupLabel" for="palette">Palette</label>
+      <select id="palette"></select>
+      <label class="checkLine" id="labelLine">
+        <input type="checkbox" id="labelsToggle" checked> Show fraction labels
+      </label>
+    </div>
+
+    <div class="group" id="targetGroup" style="display:none">
+      <label class="groupLabel" for="targetInput">Target value (0–1)</label>
+      <input type="number" id="targetInput" step="0.0001" min="0" max="1" value="0.3183">
+      <select id="targetPreset"><option value="">— presets —</option></select>
+    </div>
+
+    <div class="group" id="plotOpts" style="display:none">
+      <label class="groupLabel" for="plotColor">Color points by</label>
+      <select id="plotColor">
+        <option value="value">Value p/q (hyperbolas)</option>
+        <option value="numerator">Numerator</option>
+        <option value="denominator">Denominator</option>
+        <option value="residue">Arithmetic residue pattern</option>
+      </select>
+      <label class="groupLabel" style="margin-top:8px">Hyperbola overlays</label>
+      <div class="chips">
+        <button class="curveChip" data-k="1">1/y</button>
+        <button class="curveChip" data-k="2">2/y</button>
+        <button class="curveChip" data-k="3">3/y</button>
+        <button class="curveChip" data-k="5">5/y</button>
+      </div>
+      <label class="groupLabel" for="residueMod" style="margin-top:8px">Residue modulus</label>
+      <select id="residueMod">
+        <option>3</option><option selected>7</option><option>12</option><option>16</option>
+      </select>
+    </div>
+
+    <div class="group btnRow">
+      <button id="resetBtn" class="ghostBtn">Reset view</button>
+      <button id="exportBtn" class="ghostBtn">Export PNG</button>
+    </div>
+
+    <p class="hint">Scroll to zoom · drag to pan · works on touch</p>
+  </aside>
+
+  <section id="stageWrap">
+    <canvas id="stage"></canvas>
+    <div id="status">loading…</div>
+  </section>
+</main>
+
+<footer>
+  Built with plain JavaScript &amp; canvas — no dependencies.
+  <a href="https://github.com/jeffehobbs/farey-explorer">Source on GitHub</a>.
+</footer>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
